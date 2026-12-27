@@ -14,9 +14,11 @@ ENTRYPOINT = REPO_ROOT / "Sources" / "kktcli" / "kktcli.swift"
 
 def version_gen_binary() -> Path:
     for configuration in ("debug", "release"):
-        candidate = BUILD_PATH / configuration / "VersionGenTool-tool"
-        if candidate.exists():
-            return candidate
+        # Swift Build drops the native SwiftPM build tool's "-tool" suffix.
+        for name in ("VersionGenTool-tool", "VersionGenTool"):
+            candidate = BUILD_PATH / configuration / name
+            if candidate.exists():
+                return candidate
     return BUILD_PATH / "debug" / "VersionGenTool-tool"
 
 
