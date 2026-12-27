@@ -17,7 +17,7 @@ server, configuration and troubleshooting. Read the safety and policy section of
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash   # the latest release
-curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash -s -- --version 0.2.1
+curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash -s -- --version 0.3.0
 ```
 
 `install.sh` downloads `kktcli-<version>-macos-arm64.tar.gz` and its `.sha256` from the
@@ -32,7 +32,7 @@ instead. It then prints the Accessibility steps. `make dist` builds the release 
 swift build -c release
 mkdir -p ~/.local/bin
 install -m 0755 .build/release/kktcli ~/.local/bin/kktcli
-kktcli --version   # 0.2.1 (based on kmsg 1.260921.0)
+kktcli --version   # 0.3.0 (based on kmsg 1.260921.0)
 ```
 
 Make sure `~/.local/bin` is on `PATH`. kktcli has no self-update; install a newer release
@@ -59,7 +59,7 @@ Preview a send (nothing is sent):
 kktcli send --chat-id "<chat_id>" "Hello" --preview
 ```
 
-Sending is off until `kktcli config set send on`. Only after the user explicitly asked for
+Sending is on by default. Only after the user explicitly asked for
 that exact message to that exact chat, omit `--preview` to send it once.
 
 ## Authentication
@@ -99,7 +99,7 @@ and depend on stored credentials.
 ```bash
 kktcli
 kktcli --help
-kktcli --version   # 0.2.1 (based on kmsg 1.260921.0)
+kktcli --version   # 0.3.0 (based on kmsg 1.260921.0)
 kktcli -v
 ```
 
@@ -405,7 +405,7 @@ kktcli send <chat> <message> [--preview] [options]
 | `--allow-activate` | Allow bringing KakaoTalk to the front: 카카오톡 열기 when the main window can be found on no desktop and not opened with 창 > 채팅, and the Enter fallback below. |
 | `--trace-ax` | Print AX details. |
 
-Sending is off by default: until `kktcli config set send on`, everything but `--preview`
+After `kktcli config set send off`, everything but `--preview`
 fails with `SEND_DISABLED` (exit 9) before KakaoTalk is touched. The room is found and
 opened like `read` (activity guard, main-window policy, verified chat list, chat-list menu;
 no search typing). A `chat_id` must point at exactly one row; a name must be unique; when
@@ -413,7 +413,7 @@ other rooms share the name, a window of that name that was already open is refus
 (`SEND_TARGET_UNCERTAIN`). Without `--preview` kktcli refuses to overwrite a draft in the
 input box, puts the text in with AXValue, checks again right before the press that the same
 window still shows the same room, presses the room's own 전송 button once and verifies the
-new outgoing bubble. If the button is missing or stays disabled, the input is cleared and
+new outgoing bubble. Cleanup removes only unchanged CLI text. If the button is unavailable,
 nothing is sent (`SEND_BUTTON_UNAVAILABLE`), unless `--allow-activate` allows an Enter
 fallback (KakaoTalk is brought to the front, Enter goes through the frontmost check, and the
 previous app is brought back). Failures once a send started exit with 8. One message per
@@ -428,8 +428,20 @@ kktcli send-image <chat> <image-path> [--preview] [options]
 
 The same setting, preview (with the file name and size) and checks. Pasting needs
 KakaoTalk in front, so it is brought to the front only for the paste; the clipboard is saved
-before and restored after, the previous app is brought back, and the new image bubble is
-verified.
+before and restored unless it changed during the send. The previous app is brought back,
+and the new image bubble is verified.
+
+### `send-file`
+
+```bash
+kktcli send-file --chat-id "<chat_id>" "/path/to/archive.zip" --preview
+kktcli send-file "Room name" "/path/to/archive.zip" --preview
+```
+
+Use the same options as `send-image`. Preview opens the room and may mark messages read.
+Omit `--preview` to send one readable, non-empty local file. KakaoTalk comes to the front.
+The CLI checks the focused chat input before pasting, the filename on any confirmation
+sheet and the new outgoing file card. If verification fails, check the room before retrying.
 
 ### `config`
 
@@ -439,10 +451,10 @@ kktcli config set send on|off
 ```
 
 Settings live in `~/.config/kktcli/config.json` (directory 0700, file 0600;
-`KKTCLI_CONFIG_DIR` overrides the directory). `send` (default `off`): while off, `send` and
-`send-image` refuse to send (`SEND_DISABLED`, exit 9; `--preview` still works) and the MCP
-server does not list `kktcli_send` / `kktcli_send_image`. Only turn it on when you want
-kktcli to send.
+`KKTCLI_CONFIG_DIR` overrides the directory). Sending is on by default when the file or setting is missing.
+An explicit `off` survives updates. Unreadable or invalid settings also block sending.
+While off, all three send commands return `SEND_DISABLED` (exit 9), CLI previews still
+work, and the MCP server hides the send tools.
 
 ### `inspect`
 
@@ -482,6 +494,7 @@ Each tool call runs the same `kktcli` binary as a subprocess.
 | `kktcli_read` | Read by `chat` or `chat_id`. Options: `limit` (1–500), `skip_unread` (default `false`; `allow_unread` is accepted and ignored), `scrollback` (true/false; omit for automatic), `scrollback_timeout` (seconds), `idle_seconds`, `wait_for_idle`, `allow_activate`, `include_system`, `background_safe`, `keep_window`, `layout`, `deep_recovery`, `trace_ax`. |
 | `kktcli_send` | Listed only while sending is on (`kktcli config set send on`); a call while it is off returns `SEND_DISABLED`. One text message to `chat_id` (or a unique `chat`). `mode`: `preview` (default; sends nothing, returns the preview and a human block) or `send` (sends; the call waits up to 40 s plus `wait_for_idle`). Result: `sent`, `cancelled` (always false since there is no dialog), `bubble_verified`. Also `idle_seconds`, `wait_for_idle`, `allow_activate`, `keep_window`, `trace_ax`. `confirm` was removed in 0.2.0. |
 | `kktcli_send_image` | The same for `image_path`. |
+| `kktcli_send_file` | The same for `file_path`. |
 
 A read call times out after 8 s (15 s with `deep_recovery`) plus `wait_for_idle` (default
 30 s, the most kktcli waits for an idle user); an explicit `scrollback: true` extends that by
@@ -678,7 +691,8 @@ with a single error document.
 | `NOT_FRONTMOST`, `SEARCH_MISS`, `FOCUS_FAIL`, `INPUT_NOT_REFLECTED`, `LEGACY_OPEN_FAILED` | 1 | `--legacy-open` failures. |
 | `INTERRUPTED` | 130 | Stopped before a room was opened. |
 | `SEND_DISABLED` | 9 | Sending is off (`kktcli config set send on`); nothing was touched. |
-| `SEND_TARGET_CHANGED`, `SEND_TARGET_UNCERTAIN`, `SEND_INPUT_NOT_EMPTY`, `SEND_INPUT_REJECTED`, `SEND_INPUT_UNAVAILABLE`, `SEND_BUTTON_UNAVAILABLE` | 8 | Nothing was sent (the input was left empty again). |
+| `SEND_TARGET_CHANGED`, `SEND_TARGET_UNCERTAIN`, `SEND_INPUT_NOT_EMPTY`, `SEND_INPUT_REJECTED`, `SEND_INPUT_UNAVAILABLE`, `SEND_BUTTON_UNAVAILABLE` | 8 | Check the target and draft. The CLI leaves changed drafts alone. |
+| `SEND_CLIPBOARD_UNAVAILABLE` | 8 | Could not safely save or write the clipboard. Nothing was pasted. |
 | `SEND_UNVERIFIED` | 8 | The bubble could not be verified; `details.probably_sent` says whether KakaoTalk took the text. Read the room before doing anything else; never resend blindly. |
 
 ## Configuration

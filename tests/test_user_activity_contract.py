@@ -116,7 +116,7 @@ class UserActivityContractTests(unittest.TestCase):
         self.assertLess(send.index("if isPreview {"), send.index("try room.requireOnThisDesktop(window)"))
         self.assertLess(send.index("try room.requireOnThisDesktop(window)"), send.index("MessageSender(session: room"))
         image = read(SOURCES / "kktcli" / "Commands" / "SendImageCommand.swift")
-        self.assertLess(image.index("try room.requireOnThisDesktop(window)"), image.index("ImagePaster(session: room)"))
+        self.assertLess(image.index("try room.requireOnThisDesktop(window)"), image.index("AttachmentPaster(session: room)"))
 
     def test_options_meta_and_batch(self) -> None:
         for path in (READ_COMMAND, CHATS_COMMAND):

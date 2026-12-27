@@ -7,7 +7,7 @@ Guidance for coding agents working in this repository (also read as CLAUDE.md).
 ```bash
 swift build                      # debug
 swift build -c release           # release
-.build/debug/kktcli --version    # 0.2.1 (based on kmsg 1.260921.0)
+.build/debug/kktcli --version    # 0.3.0 (based on kmsg 1.260921.0)
 ```
 
 ## Test
@@ -22,7 +22,7 @@ python3 -m unittest discover -s tests -p "test_*.py"    # contract tests
 
 Anything that drives KakaoTalk can only be tested by hand on a Mac with KakaoTalk and
 Accessibility permission. Do not run such commands unless the user asked for it; never
-use `send` or `send-image` in tests.
+use `send`, `send-image` or `send-file` in tests.
 
 ```bash
 .build/debug/kktcli status --verbose
@@ -106,9 +106,9 @@ Chat window (title = room name; team, self and open chats drop the "팀채팅, "
   titled 채팅 with command key 2 (`ChatTabMenu`), or, only when that item is missing, the
   `chatrooms` tab button, through the activity guard; never press 친구, 더보기, `friends` or
   `more`, and never run list recovery on an unverified table.
-- Sending is off unless `kktcli config set send on` (`~/.config/kktcli/config.json`); never
-  turn it on from code, tests or skills. There is no confirmation dialog: the preview and the
-  user's explicit 보내 are the check.
+- Sending defaults to on. Respect an explicit `kktcli config set send off`.
+  Preview the exact recipient and content first, then send once with the user's explicit
+  authorization. Never send from tests or automatically retry an uncertain result.
 - `read` opens rooms with unread messages, which sends read receipts like opening them
   by hand; `--skip-unread` leaves them unopened (`UNREAD_REFUSED`, exit status 3) and
   `--allow-unread` is a deprecated no-op. Keep `meta.unread_before`, `unread_after` and
@@ -126,7 +126,7 @@ Chat window (title = room name; team, self and open chats drop the "팀채팅, "
   from a frame read at another moment); disagreement, or a break of KakaoTalk's grouping
   (`resolveAuthors`), gives `side: unknown`, `author: null`. A sender name exists only in a
   row with a profile button; other static texts (card titles) are content.
-- Commands that need every room (`chats`, `send`, `send-image`, `watch`) clear a query left in
+- Commands that need every room (`chats`, `send`, `send-image`, `send-file`, `watch`) clear a query left in
   the chat search field first (`ChatListRecoverer.clearLeftoverQuery`) or do nothing.
 - Never put real room names, people's names or chat text in code, tests, docs or commit
   messages; use placeholders such as 홍길동 or 테스트방.

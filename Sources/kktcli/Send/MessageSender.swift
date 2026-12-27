@@ -20,17 +20,15 @@ struct MessageSender {
 
     private var runner: AXActionRunner { session.runner }
 
-    func send(_ text: String, in opened: RoomSession.Opened, tailBefore: [TranscriptItem]) throws -> Outcome {
-        guard let input = findInput(in: opened.window) else {
-            throw Self.failure("SEND_INPUT_UNAVAILABLE", "The chat window has no message input (_NS:51); nothing was sent.")
-        }
-        let draft = currentValue(input)
-        guard draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+    func send(_ text: String, in opened: RoomSession.Opened, tailBefore: SendVerification.Tail) throws -> Outcome {
+        let input = try session.emptyInput(in: opened)
+        try ConfigStore.requireSendEnabled()
+        guard session.stillShows(opened), currentValue(input) == "" else {
             throw Self.failure("SEND_INPUT_NOT_EMPTY", "The room's input box holds unsent text; it was left as it is and nothing was sent.", hint: "Send or clear that draft in KakaoTalk first.")
         }
 
         guard setValue(text, on: input) else {
-            let cleared = clear(input)
+            let cleared = clear(input, ifUnchanged: text, in: opened)
             throw Self.failure("SEND_INPUT_REJECTED", "The text could not be put into the input box; nothing was sent.", details: ["input_cleared": String(cleared)])
         }
 
@@ -38,10 +36,10 @@ struct MessageSender {
             if allowActivate {
                 return try enterFallback(text, input: input, opened: opened, tailBefore: tailBefore)
             }
-            let cleared = clear(input)
+            let cleared = clear(input, ifUnchanged: text, in: opened)
             throw Self.failure(
                 "SEND_BUTTON_UNAVAILABLE",
-                "The room's 전송 button is missing or stayed disabled after the text was set; the input was cleared and nothing was sent.",
+                "The room's 전송 button is missing or stayed disabled after the text was set; nothing was sent.",
                 hint: "--allow-activate permits an Enter fallback, which brings KakaoTalk to the front.",
                 details: ["input_cleared": String(cleared)]
             )
@@ -51,12 +49,12 @@ struct MessageSender {
         // input still holds exactly the text and the button is still the enabled 전송 button.
         let node = AXNodeReader.read(button).snapshot
         guard session.stillShows(opened),
-              SendText.exact(currentValue(input)) == text,
+              currentValue(input) == text,
               SendButtonSafety.isSendButton(role: node.role, title: node.title, description: node.desc),
-              AXNodeReader.boolAttribute(button, kAXEnabledAttribute) == true
+              AXNodeReader.boolAttribute(button, kAXEnabledAttribute) == true, ConfigStore.load().send
         else {
-            let cleared = clear(input)
-            throw Self.failure("SEND_UNVERIFIED", "The input or the 전송 button changed right before the press; the input was cleared and nothing was sent.", details: ["input_cleared": String(cleared)])
+            let cleared = clear(input, ifUnchanged: text, in: opened)
+            throw Self.failure("SEND_UNVERIFIED", "The input or the 전송 button changed right before the press; nothing was sent.", details: ["input_cleared": String(cleared)])
         }
         AXNodeReader.setMessagingTimeout(button, seconds: 2.0)
         let status = AXNodeReader.perform(button, kAXPressAction)
@@ -65,12 +63,6 @@ struct MessageSender {
     }
 
     // MARK: Input and button
-
-    private func findInput(in window: UIElement) -> AXUIElement? {
-        AXNodeReader.firstDescendant(of: window.axElement, maxNodes: 600) {
-            $0.snapshot.role == AXRoleName.textArea && $0.snapshot.identifier == ChatListLocator.messageInputIdentifier
-        }?.element
-    }
 
     private func findSendButton(in window: UIElement) -> AXUIElement? {
         AXNodeReader.firstDescendant(of: window.axElement, maxNodes: 600) {
@@ -90,8 +82,8 @@ struct MessageSender {
         return nil
     }
 
-    private func currentValue(_ input: AXUIElement) -> String {
-        AXNodeReader.read(input).snapshot.value ?? ""
+    private func currentValue(_ input: AXUIElement) -> String? {
+        AXNodeReader.read(input).snapshot.value.map(SendText.normalizeLineEndings)
     }
 
     private func setValue(_ text: String, on input: AXUIElement) -> Bool {
@@ -99,7 +91,7 @@ struct MessageSender {
         runner.log("send: set input AXValue status=\(status.rawValue)")
         let deadline = Date().addingTimeInterval(0.8)
         repeat {
-            if SendText.exact(currentValue(input)) == text {
+            if currentValue(input) == text {
                 return true
             }
             Thread.sleep(forTimeInterval: 0.05)
@@ -107,32 +99,36 @@ struct MessageSender {
         return false
     }
 
-    /// Leaves no text behind; true when the input is empty afterwards.
-    @discardableResult
-    private func clear(_ input: AXUIElement) -> Bool {
+    /// Never erase a draft the user changed, even if only whitespace was added.
+    private func clear(_ input: AXUIElement, ifUnchanged text: String, in opened: RoomSession.Opened) -> Bool {
+        guard session.stillShows(opened), let value = currentValue(input) else { return false }
+        if value.isEmpty { return true }
+        guard value == text else { return false }
         _ = AXUIElementSetAttributeValue(input, kAXValueAttribute as CFString, "" as CFString)
         Thread.sleep(forTimeInterval: 0.1)
-        let empty = currentValue(input).isEmpty
+        let empty = currentValue(input) == ""
         runner.log("send: input cleared=\(empty)")
         return empty
     }
 
     // MARK: Verification
 
-    private func verify(_ text: String, input: AXUIElement, opened: RoomSession.Opened, tailBefore: [TranscriptItem], method: String) throws -> Outcome {
+    private func verify(_ text: String, input: AXUIElement, opened: RoomSession.Opened, tailBefore: SendVerification.Tail, method: String) throws -> Outcome {
         let deadline = Date().addingTimeInterval(3.0)
         repeat {
             Thread.sleep(forTimeInterval: 0.25)
-            let now = session.tail(of: opened.window, limit: 6, justOpened: false)
-            if SendVerification.bubbleSent(text: text, before: tailBefore, after: now) {
+            if let now = session.verificationTail(opened),
+               SendVerification.bubbleSent(text: text, before: tailBefore, after: now) {
                 return Outcome(bubbleVerified: true, method: method)
             }
         } while Date() < deadline
 
-        let stillThere = SendText.exact(currentValue(input)) == text
-        if stillThere {
-            let cleared = clear(input)
-            throw Self.failure("SEND_UNVERIFIED", "No new bubble with the text appeared and the text was still in the input box, so it was not sent; the input was cleared.", details: ["input_cleared": String(cleared), "probably_sent": "false"])
+        guard session.stillShows(opened), let value = currentValue(input), value == text || value.isEmpty else {
+            throw Self.failure("SEND_UNVERIFIED", "The room or input changed. Check the room before retrying.", details: ["probably_sent": "unknown"])
+        }
+        if value == text {
+            let cleared = clear(input, ifUnchanged: text, in: opened)
+            throw Self.failure("SEND_UNVERIFIED", "No new bubble with the text appeared and the text was still in the input box, so delivery could not be verified.", details: ["input_cleared": String(cleared), "probably_sent": "false"])
         }
         throw Self.failure(
             "SEND_UNVERIFIED",
@@ -143,7 +139,7 @@ struct MessageSender {
 
     // MARK: Enter fallback (--allow-activate only)
 
-    private func enterFallback(_ text: String, input: AXUIElement, opened: RoomSession.Opened, tailBefore: [TranscriptItem]) throws -> Outcome {
+    private func enterFallback(_ text: String, input: AXUIElement, opened: RoomSession.Opened, tailBefore: SendVerification.Tail) throws -> Outcome {
         runner.log("send: 전송 button unavailable; Enter fallback (--allow-activate)")
         let previous = KakaoTalkInputGuard.shared.currentEvidence().focusedApplicationPID
             .flatMap { NSRunningApplication(processIdentifier: $0) }
@@ -159,9 +155,10 @@ struct MessageSender {
         while !KakaoTalkInputGuard.shared.isKakaoTalkFrontmost(), Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
         }
-        guard SendText.exact(currentValue(input)) == text, runner.pressEnterKey() else {
-            let cleared = clear(input)
-            throw Self.failure("SEND_BUTTON_UNAVAILABLE", "KakaoTalk could not be verified in front for the Enter fallback; the input was cleared and nothing was sent.", details: ["input_cleared": String(cleared)])
+        guard session.hasFocusedInput(input, in: opened), currentValue(input) == text,
+              ConfigStore.load().send, runner.pressEnterKey() else {
+            let cleared = clear(input, ifUnchanged: text, in: opened)
+            throw Self.failure("SEND_BUTTON_UNAVAILABLE", "KakaoTalk could not be verified in front for the Enter fallback; nothing was sent.", details: ["input_cleared": String(cleared)])
         }
         return try verify(text, input: input, opened: opened, tailBefore: tailBefore, method: "chat_list_menu + AXValue + Enter (--allow-activate)")
     }

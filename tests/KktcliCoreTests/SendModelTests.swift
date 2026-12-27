@@ -48,12 +48,14 @@ struct SendModelTests {
         #expect(MenuItemSafety.isBlocked(title: "전송", description: nil, identifier: nil))
     }
 
-    @Test("Sending is off by default; config get/set send on|off")
+    @Test("Sending defaults to on. Explicit off and invalid settings block it.")
     func config() throws {
-        #expect(KktcliConfig.defaults.send == false)
+        #expect(KktcliConfig.defaults.send)
         #expect(KktcliConfig.decode(nil) == .defaults)
-        #expect(KktcliConfig.decode(Data("not json".utf8)) == .defaults)
-        #expect(KktcliConfig.decode(Data("{}".utf8)).send == false)
+        #expect(KktcliConfig.decode(Data("{}".utf8)).send)
+        for invalid in ["", "not json", "[]", #"{"send":null}"#, #"{"send":"off"}"#, #"{"send":false}"#] {
+            #expect(!KktcliConfig.decode(Data(invalid.utf8)).send)
+        }
         #expect(KktcliConfig.decode(Data(#"{"send":true}"#.utf8)).send == true)
         let on = try KktcliConfig.defaults.setting("send", to: "ON")
         #expect(try on.value(of: "send") == "on")
@@ -69,24 +71,50 @@ struct SendModelTests {
         func item(_ body: String, side: TranscriptItem.Side) -> TranscriptItem {
             TranscriptItem(kind: .message, side: side, author: side == .me ? "(me)" : "홍길동", body: body, rowIndex: 0)
         }
+        func tail(_ items: [TranscriptItem], offset: Int = 0) -> SendVerification.Tail {
+            let rows = items.enumerated().map { index, item in
+                var row = item
+                row.rowIndex = index
+                return row
+            }
+            return .init(totalRows: offset + rows.count, rowsRead: rows.count, items: rows)
+        }
         let before = [item("안녕", side: .other)]
-        #expect(SendVerification.bubbleSent(text: text, before: before, after: before + [item(text, side: .me)]))
-        #expect(SendVerification.bubbleSent(text: text, before: before, after: before + [item("내일 3시\r회의실 A", side: .me)]))
-        #expect(!SendVerification.bubbleSent(text: text, before: before, after: before))
-        #expect(!SendVerification.bubbleSent(text: text, before: before, after: before + [item(text, side: .other)]))
-        #expect(!SendVerification.bubbleSent(text: text, before: before, after: before + [item("내일 3시", side: .me)]))
+        #expect(SendVerification.bubbleSent(text: text, before: tail(before), after: tail(before + [item(text, side: .me)])))
+        #expect(SendVerification.bubbleSent(text: text, before: tail(before), after: tail(before + [item("내일 3시\r회의실 A", side: .me)])))
+        #expect(!SendVerification.bubbleSent(text: text, before: tail(before), after: tail(before)))
+        #expect(!SendVerification.bubbleSent(text: text, before: tail(before), after: tail(before + [item(text, side: .other)])))
+        #expect(!SendVerification.bubbleSent(text: text, before: tail(before), after: tail(before + [item("내일 3시", side: .me)])))
         // An identical earlier message does not count as the new one.
         let earlier = before + [item(text, side: .me)]
-        #expect(!SendVerification.bubbleSent(text: text, before: earlier, after: earlier))
-        #expect(SendVerification.bubbleSent(text: text, before: earlier, after: earlier + [item(text, side: .me)]))
+        #expect(!SendVerification.bubbleSent(text: text, before: tail(earlier), after: tail(earlier)))
+        #expect(SendVerification.bubbleSent(text: text, before: tail(earlier), after: tail(earlier + [item(text, side: .me)])))
         // Images: a new outgoing bubble with an image at the end.
         var photo = item("[사진]", side: .me)
         photo.imageCount = 1
-        #expect(SendVerification.imageSent(before: before, after: before + [photo]))
-        #expect(!SendVerification.imageSent(before: before + [photo], after: before + [photo]))
-        #expect(!SendVerification.imageSent(before: before, after: before + [item("[사진]", side: .me)]))
+        #expect(SendVerification.imageSent(before: tail(before), after: tail(before + [photo])))
+        #expect(!SendVerification.imageSent(before: tail(before + [photo]), after: tail(before + [photo])))
+        #expect(!SendVerification.imageSent(before: tail(before), after: tail(before + [item("[사진]", side: .me)])))
+        // A wider sample containing older copies of the last bubble is not a send.
+        let old = [photo, item(text, side: .me), item("이전", side: .other)]
+        let recent = before + earlier
+        #expect(!SendVerification.bubbleSent(text: text, before: tail(recent, offset: 3), after: tail(old + recent)))
+        #expect(!SendVerification.imageSent(before: tail([photo], offset: 3), after: tail(old + [photo])))
+        // Sliding the read window still verifies a real repeat, even though counts are equal.
+        #expect(SendVerification.imageSent(before: tail([photo, photo]), after: tail([photo, photo], offset: 1)))
+        #expect(SendVerification.bubbleSent(text: text, before: tail(earlier), after: tail([earlier[1], earlier[1]], offset: 1)))
+        // Missing or changed context cannot confirm delivery.
+        #expect(!SendVerification.imageSent(before: tail(before), after: tail([photo], offset: 1)))
+        #expect(!SendVerification.bubbleSent(text: text, before: tail(before), after: tail([photo, earlier[1]])))
+        var file = item("[첨부]", side: .me)
+        file.attachmentCount = 1
+        file.attachmentLabels = ["test.zip", "용량 12KB"]
+        #expect(SendVerification.fileSent(name: "test.zip", before: tail(before), after: tail(before + [file])))
+        #expect(!SendVerification.fileSent(name: "other.zip", before: tail(before), after: tail(before + [file])))
+        #expect(!SendVerification.fileSent(name: "test.zip", before: tail([file]), after: tail([file])))
+        #expect(!SendVerification.fileSent(name: "test.zip", before: tail([]), after: tail([item("test.zip", side: .me)])))
         // A long text shows only its beginning and "…".
         let long = String(repeating: "가", count: 700)
-        #expect(SendVerification.bubbleSent(text: long, before: [], after: [item(String(long.prefix(500)) + "…", side: .me)]))
+        #expect(SendVerification.bubbleSent(text: long, before: tail([]), after: tail([item(String(long.prefix(500)) + "…", side: .me)])))
     }
 }

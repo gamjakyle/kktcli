@@ -28,7 +28,7 @@ class SendCommandContractTests(unittest.TestCase):
             self.assertNotIn(forbidden, command)
         self.assertNotIn("kakao.activate()", read(SEND_COMMAND))
 
-    def test_sending_is_off_unless_enabled_and_there_is_no_dialog(self) -> None:
+    def test_sending_respects_the_setting_and_there_is_no_dialog(self) -> None:
         self.assertFalse(DIALOG.exists())
         for path in (SEND_COMMAND, SEND_IMAGE):
             command = read(path)
@@ -60,7 +60,22 @@ class SendCommandContractTests(unittest.TestCase):
         image = read(SEND_IMAGE)
         self.assertIn("let saved = Self.save(pasteboard)", image)
         self.assertIn("Self.restore(saved, to: pasteboard)", image)
-        self.assertLess(image.index("let saved = Self.save(pasteboard)"), image.index("pasteboard.clearContents()\n        pasteboard.writeObjects([image])"))
+        self.assertLess(image.index("let saved = Self.save(pasteboard)"), image.index("pasteboard.clearContents()"))
+        self.assertIn("if let ownedChange, pasteboard.changeCount == ownedChange", image)
+        self.assertLess(image.index("guard pasteboard.writeObjects([object])"), image.index("runner.pressPaste()"))
+
+    def test_focus_drafts_and_file_sheet_are_checked(self) -> None:
+        image, sender, session = read(SEND_IMAGE), read(SENDER), read(SESSION)
+        self.assertIn('commandName: "send-file"', image)
+        self.assertIn("object = url as NSURL", image)
+        self.assertIn("SendVerification.fileSent(name: url.lastPathComponent", image)
+        self.assertLess(image.index(".contains(url.lastPathComponent)"), image.index("AXNodeReader.perform(button, kAXPressAction)"))
+        self.assertIn("CFEqual(current[0], sheet)", image)
+        self.assertIn("CFEqual(focused.axElement, input)", session)
+        self.assertIn("guard value == text else { return false }", sender)
+        for source, event in ((sender, "runner.pressEnterKey()"), (image, "runner.pressPaste()")):
+            self.assertLess(source.index("session.hasFocusedInput(input, in: opened)"), source.index(event))
+            self.assertIn("try session.emptyInput(in: opened)", source)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,17 @@
 All notable changes to kktcli. Versions follow `MAJOR.MINOR.PATCH` (see `VERSION`);
 breaking changes are marked **BREAKING**.
 
+## 0.3.0 — 2026-12-27
+
+- **BREAKING** Text, image and file sending is on by default, including on upgrades
+  without a saved setting. Run `kktcli config set send off` to opt out. Explicit opt-outs
+  persist. Invalid settings block sending. MCP tools still default to preview.
+- Added `send-file` and `kktcli_send_file` for one local attachment, including ZIP files.
+  Preview shows the recipient, file name and size. Sending brings KakaoTalk forward.
+- Check the exact focused chat input before paste or Enter. Preserve changed drafts and
+  clipboard contents. Verify an appended outgoing row against the prior transcript
+  so older matching messages cannot by themselves signal success.
+
 ## 0.2.1 — 2026-11-27
 
 ### Authors

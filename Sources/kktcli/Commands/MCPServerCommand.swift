@@ -257,7 +257,7 @@ private final class KktcliMCPServer {
                         "name": "kktcli",
                         "version": serverVersion,
                     ],
-                    "instructions": "Use kktcli_read for read-only operations. It opens rooms with unread messages like any other, which sends read receipts exactly as opening them by hand; pass skip_unread=true to leave such rooms unopened (UNREAD_REFUSED). While the user is busy in KakaoTalk it waits (KAKAOTALK_IN_USE after wait_for_idle); it never brings KakaoTalk to the front unless allow_activate=true (MAIN_WINDOW_NOT_VISIBLE otherwise). Sending is off unless the user turned it on with kktcli config set send on; never enable it on your own, and the send tools are listed only while it is on. When sending: draft concisely, keep dates, times, places, amounts, links and asks verbatim, drop greetings, background and repetition and tell the user what you dropped, never add facts, at most 3 lines unless the user asked for more. Always call kktcli_send (or kktcli_send_image) with mode=preview first, show the user the preview (recipient, last messages, exact text) and wait for their explicit 보내 before calling it again with mode=send. One message per call; never send in bulk; never retry a send whose result is uncertain without reading the room first.",
+                    "instructions": "Use kktcli_read for read-only operations. It opens rooms with unread messages like any other, which sends read receipts exactly as opening them by hand; pass skip_unread=true to leave such rooms unopened (UNREAD_REFUSED). While the user is busy in KakaoTalk it waits (KAKAOTALK_IN_USE after wait_for_idle); it never brings KakaoTalk to the front unless allow_activate=true (MAIN_WINDOW_NOT_VISIBLE otherwise). Sending is on by default. If the user disabled it, never enable it on your own. Send tools are listed only while sending is on. When sending: draft concisely, keep dates, times, places, amounts, links and asks verbatim, drop greetings, background and repetition and tell the user what you dropped, never add facts, at most 3 lines unless the user asked for more. Always call kktcli_send (or kktcli_send_image or kktcli_send_file) with mode=preview first, show the user the preview (recipient, last messages, exact text) and wait for their explicit 보내 before calling it again with mode=send. One message per call; never send in bulk; never retry a send whose result is uncertain without reading the room first.",
                     "meta": [
                         "startup_check": startupCheck,
                     ],
@@ -385,7 +385,7 @@ private final class KktcliMCPServer {
         ] + (ConfigStore.load().send ? sendToolDefinitions() : [])
     }
 
-    /// Offered only while sending is on (`kktcli config set send on`).
+    /// Offered by default unless sending is disabled.
     private func sendToolDefinitions() -> [[String: Any]] {
         [
             sendToolDefinition(
@@ -399,6 +399,12 @@ private final class KktcliMCPServer {
                 description: "Send one image to a KakaoTalk chat, only ever after the user saw it. mode=preview (the default) sends nothing; mode=send pastes it (KakaoTalk comes to the front for the paste) and verifies the bubble. The clipboard and the previous front app are restored afterwards.",
                 payloadKey: "image_path",
                 payloadDescription: "Absolute path to a local image file"
+            ),
+            sendToolDefinition(
+                name: "kktcli_send_file",
+                description: "Send one local file. Preview first and only use mode=send for the file and recipient explicitly authorized by the user. Pasting brings KakaoTalk to the front.",
+                payloadKey: "file_path",
+                payloadDescription: "Absolute path to one local file, for example a ZIP archive"
             ),
         ]
     }
@@ -415,6 +421,8 @@ private final class KktcliMCPServer {
             resultObject = callSend(arguments)
         case "kktcli_send_image":
             resultObject = callSendImage(arguments)
+        case "kktcli_send_file":
+            resultObject = callSendTool(arguments, kind: .file, payloadKey: "file_path")
         default:
             throw MCPToolError(code: -32601, message: "Unknown tool: \(name)")
         }

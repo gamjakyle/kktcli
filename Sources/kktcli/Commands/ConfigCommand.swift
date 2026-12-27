@@ -16,7 +16,13 @@ enum ConfigStore {
     static var fileURL: URL { directory.appendingPathComponent("config.json") }
 
     static func load() -> KktcliConfig {
-        KktcliConfig.decode(try? Data(contentsOf: fileURL))
+        do {
+            return KktcliConfig.decode(try Data(contentsOf: fileURL))
+        } catch CocoaError.fileReadNoSuchFile {
+            return .defaults
+        } catch {
+            return KktcliConfig(send: false)
+        }
     }
 
     static func save(_ config: KktcliConfig) throws {
@@ -28,7 +34,7 @@ enum ConfigStore {
         chmod(fileURL.path, 0o600)
     }
 
-    /// SEND_DISABLED (nothing touched) unless sending was turned on.
+    /// SEND_DISABLED (nothing touched) when the user opted out or settings cannot be read.
     static func requireSendEnabled() throws {
         guard load().send else {
             throw ReadFailure(
@@ -49,7 +55,7 @@ struct ConfigCommand: ParsableCommand {
             kktcli config get send
             kktcli config set send on|off
 
-            send (default off): while off, 'send' and 'send-image' refuse to send (SEND_DISABLED;
+            send (default on): while off, all three send commands refuse to send (SEND_DISABLED;
             --preview still works) and the MCP server does not offer its send tools.
             """,
         subcommands: [Get.self, Set.self]

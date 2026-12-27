@@ -1,12 +1,11 @@
 import Foundation
 
-/// `~/.config/kktcli/config.json` (`kktcli config get|set`). Sending is off unless the user
-/// turned it on.
+/// `~/.config/kktcli/config.json` (`kktcli config get|set`). A missing setting enables sending.
 public struct KktcliConfig: Codable, Equatable, Sendable {
     /// `send` and `send-image` (except `--preview`) and the MCP send tools work only when on.
     public var send: Bool
 
-    public static let defaults = KktcliConfig(send: false)
+    public static let defaults = KktcliConfig(send: true)
     public static let keys = ["send"]
 
     public init(send: Bool) {
@@ -15,15 +14,13 @@ public struct KktcliConfig: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        send = try container.decodeIfPresent(Bool.self, forKey: .send) ?? Self.defaults.send
+        send = container.contains(.send) ? try container.decode(Bool.self, forKey: .send) : Self.defaults.send
     }
 
-    /// The file's content, or the defaults when it is missing, empty or unreadable.
+    /// Only a missing file uses the default. Corruption must not undo an opt-out.
     public static func decode(_ data: Data?) -> KktcliConfig {
-        guard let data, !data.isEmpty, let config = try? JSONDecoder().decode(KktcliConfig.self, from: data) else {
-            return defaults
-        }
-        return config
+        guard let data else { return defaults }
+        return (try? JSONDecoder().decode(Self.self, from: data)) ?? Self(send: false)
     }
 
     public enum ValueError: Error, Equatable, CustomStringConvertible {

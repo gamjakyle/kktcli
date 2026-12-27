@@ -29,9 +29,9 @@ Claude Code users can invoke this skill with `/kktcli`.
   brings KakaoTalk to the front and may switch the user's desktop. kktcli also waits, and
   then stops with `KAKAOTALK_IN_USE`, while the user is typing in KakaoTalk; do not retry
   that in a loop.
-- `send` and `send-image` change external state. Run them only when the user explicitly
+- `send`, `send-image` and `send-file` change external state. Run them only when the user explicitly
   asked or authorized sending that exact content to that exact chat.
-- **Sending is off by default** and stays off unless the user turns it on. Never run
+- **Sending is on by default**. Respect an explicit opt-out. Never run
   `kktcli config set send on` on your own; while sending is off, `send` / `send-image`
   stop with `SEND_DISABLED` (exit status 9): tell the user, and only if they ask, run it
   for them.
@@ -181,14 +181,15 @@ member count), the last messages, any same-name warning and the exact text. Then
 Pass the message as one argument (argument-array form when available); never build an
 interpolated shell command from message text.
 
-## 6. Send an image the same way
+## 6. Send an image or file the same way
 
 ```bash
 kktcli send-image --chat-id "<chat_id>" "/absolute/path/to/image.png" --preview --json
+kktcli send-file --chat-id "<chat_id>" "/absolute/path/to/archive.zip" --preview --json
 ```
 
 Same rules: sending must be on, preview first (it shows the file name and size), the
-user's explicit 보내, then the real `send-image` (without `--preview`), which sends right
+user's explicit 보내, then the real `send-image` or `send-file` (without `--preview`), which sends right
 away.
 
 ## 7. Diagnose without widening the action

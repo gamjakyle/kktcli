@@ -176,26 +176,46 @@ public enum SendVerification {
         }
     }
 
-    /// True when the transcript now ends with an outgoing bubble showing `text` that was not
-    /// there before. A long text shows only its beginning and "…" in the bubble.
-    public static func bubbleSent(text: String, before: [TranscriptItem], after: [TranscriptItem]) -> Bool {
-        let messages = after.filter { $0.kind == .message }
-        guard let last = messages.last, last.side == .me, matches(bubble: last.body, text: text) else {
-            return false
+    /// rowIndex is relative to the parsed slice, which can start at a different row on each read.
+    public struct Tail: Sendable {
+        let totalRows: Int
+        let start: Int
+        let items: [TranscriptItem]
+
+        public init(totalRows: Int, rowsRead: Int, items: [TranscriptItem]) {
+            self.totalRows = totalRows
+            start = totalRows - rowsRead
+            self.items = items.filter { $0.kind == .message }
         }
-        let count = { (items: [TranscriptItem]) in
-            items.filter { $0.kind == .message && $0.side == .me && matches(bubble: $0.body, text: text) }.count
-        }
-        return count(after) > count(before)
     }
 
-    /// True when the transcript now ends with a new outgoing bubble that holds an image.
-    public static func imageSent(before: [TranscriptItem], after: [TranscriptItem]) -> Bool {
-        let isOutgoingImage = { (item: TranscriptItem) in item.kind == .message && item.side == .me && item.imageCount > 0 }
-        guard let last = after.last(where: { $0.kind == .message }), isOutgoingImage(last) else {
-            return false
+    /// Only a newly appended row counts. More history, a changed attribution or a larger
+    /// sample can all increase the number of matching bubbles without a new send.
+    private static func newOutgoing(before: Tail, after: Tail) -> TranscriptItem? {
+        guard after.totalRows > before.totalRows, let last = after.items.last,
+              last.side == .me, after.start + last.rowIndex >= before.totalRows else { return nil }
+        if let previous = before.items.last {
+            let position = before.start + previous.rowIndex
+            guard let anchor = after.items.first(where: { after.start + $0.rowIndex == position }),
+                  anchor.body == previous.body, anchor.imageCount == previous.imageCount,
+                  anchor.side == previous.side else { return nil }
         }
-        return after.filter(isOutgoingImage).count > before.filter(isOutgoingImage).count
+        return last
+    }
+
+    public static func bubbleSent(text: String, before: Tail, after: Tail) -> Bool {
+        guard let last = newOutgoing(before: before, after: after) else { return false }
+        return matches(bubble: last.body, text: text)
+    }
+
+    public static func imageSent(before: Tail, after: Tail) -> Bool {
+        guard let last = newOutgoing(before: before, after: after) else { return false }
+        return last.imageCount > 0
+    }
+
+    public static func fileSent(name: String, before: Tail, after: Tail) -> Bool {
+        guard let last = newOutgoing(before: before, after: after) else { return false }
+        return last.attachmentCount > 0 && last.attachmentLabels.contains(name)
     }
 
     static func matches(bubble: String, text: String) -> Bool {
@@ -235,7 +255,7 @@ public struct SendReport: Codable, Equatable, Sendable {
     public var cancelled: Bool
     public var bubbleVerified: Bool
     public var preview: SendPreview?
-    /// Image sends: file name and size instead of a text preview.
+    /// Attachment sends: file name and size instead of a text preview.
     public var file: String?
     public var window: String?
     public var method: String?

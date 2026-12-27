@@ -73,6 +73,8 @@ struct MCPMappingTests {
         #expect(MCPSendRequest(kind: .text, payload: "a", mode: .send).timeout == 40 + 30)
         let image = MCPSendRequest(kind: .image, chatID: "chat_2", payload: "/tmp/a.png", mode: .send, allowActivate: true)
         #expect(image.arguments == ["send-image", "--chat-id", "chat_2", "/tmp/a.png", "--json", "--allow-activate"])
+        let file = MCPSendRequest(kind: .file, chatID: "chat_1", payload: "/tmp/test file.zip")
+        #expect(file.arguments == ["send-file", "--chat-id", "chat_1", "/tmp/test file.zip", "--json", "--preview"])
         #expect(MCPSendRequest.mode(from: nil) == .preview)
         #expect(MCPSendRequest.mode(from: "Send") == .send)
         #expect(MCPSendRequest.mode(from: "now") == nil)

@@ -13,6 +13,8 @@ struct StatusCommand: ParsableCommand {
     func run() throws {
         print("kktcli - KakaoTalk CLI Tool\n")
 
+        print("Sending: \(ConfigStore.load().send ? "on" : "off") (change with kktcli config set send on|off)")
+
         // Check accessibility permission
         let hasPermission = AccessibilityPermission.ensureGranted()
         print("Accessibility Permission: \(hasPermission ? "✓ Granted" : "✗ Not Granted")")
@@ -79,6 +81,7 @@ struct StatusCommand: ParsableCommand {
           read      Read messages from a chat room
           send      Send a message to a chat room
           send-image Send an image to a chat
+          send-file Send a file to a chat
           cache     Manage AX path cache
           inspect   Inspect KakaoTalk UI hierarchy (debug)
           mcp-server Run the stdio MCP server for integrations
@@ -93,9 +96,9 @@ struct StatusCommand: ParsableCommand {
           kktcli chats                      List all chat rooms
           kktcli chats --json               List chat rooms with chat_id in JSON
           kktcli read "친구이름"             Read messages from chat
-          kktcli send "친구이름" "안녕!"      Send a message
-          kktcli send-image "친구이름" "/tmp/a.png" Send an image
-          kktcli send --chat-id "<id>" "안녕!" Send a message by chat_id
+          kktcli send "친구이름" "안녕!" --preview
+          kktcli send-image "친구이름" "/tmp/a.png" --preview
+          kktcli send --chat-id "<id>" "안녕!" --preview
           kktcli mcp-server                 Run local MCP server
         """)
     }

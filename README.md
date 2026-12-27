@@ -5,7 +5,7 @@
 `kktcli`(KaKaoTalk CLI)는 macOS용 카카오톡(KakaoTalk for Mac)을 터미널과 코딩
 에이전트에서 다루는 비공식 CLI입니다. 채팅 목록과 메시지를 **읽는 것**을 중심으로
 만들었습니다. macOS 손쉬운 사용(Accessibility) API로 화면에 보이는 카카오톡 앱을
-읽을 뿐, 카카오 서버나 비공개 프로토콜(LOCO)에는 접속하지 않습니다.
+읽고 메시지와 파일을 보낼 수 있습니다. 카카오 서버나 비공개 프로토콜(LOCO)에는 접속하지 않습니다.
 
 kktcli는 [channprj/kmsg](https://github.com/channprj/kmsg)(MIT 라이선스)를 포크해
 고친 프로젝트입니다. 원작자 Park Hee Chan 님과 kmsg 기여자들께 감사드립니다.
@@ -34,14 +34,14 @@ kktcli는 [channprj/kmsg](https://github.com/channprj/kmsg)(MIT 라이선스)를
 - **읽기 우선 설계입니다.** `chats`와 `read`는 키보드 입력이나 마우스 클릭을 만들어
   보내지 않고, 손쉬운 사용 API로 화면을 읽고 정해진 버튼·메뉴 항목만 누릅니다.
   카카오톡이 뒤에 있어도 동작합니다.
-- **대량 발송에 쓰지 마세요.** `send`, `send-image`는 남아 있지만 사용자가 직접
-  요청한 한 건씩만 보내는 용도입니다. 여러 방·여러 사람에게 반복해서 보내는 데
-  쓰면 스팸으로 보고 계정이 제한될 수 있습니다.
-- **보내기는 기본으로 꺼져 있습니다.** `kktcli config set send on`으로 켜기 전에는
-  `send`, `send-image`가 아무것도 보내지 않고 `SEND_DISABLED`(종료 상태 9)로 멈추고,
-  MCP 서버도 보내기 도구를 내놓지 않습니다. `send --preview`는 꺼져 있어도 쓸 수 있고,
-  받는 방(이름, 종류, 인원, chat_id), 최근 메시지, 같은 이름 방 경고, 보낼 글 그대로를
-  보여 줄 뿐 보내지 않습니다. 켜 둔 뒤에도 미리보기를 먼저 보고 보내세요.
+- **대량 발송에 쓰지 마세요.** 사용자가 요청한 한 건씩만 보내세요. 여러 방이나 여러 사람에게
+  반복해서 보내면 스팸으로 보고 계정이 제한될 수 있습니다.
+- **보내기는 기본으로 켜져 있습니다.** 0.3.0부터 `send`, `send-image`, `send-file`은
+  `--preview`를 빼면 바로 보냅니다. 미리보기에서 받는 방과 내용, 파일명을 먼저 확인하세요.
+  미리보기도 방을 열기 때문에 읽음 표시가 남을 수 있습니다.
+  `kktcli config set send off`로 끄면 실제 전송은 `SEND_DISABLED`(종료 상태 9)로 멈추고
+  MCP 전송 도구가 숨겨집니다. 명시적으로 끈 설정은 업데이트해도 유지됩니다.
+  다시 켜려면 `kktcli config set send on`을 실행하세요.
 - **안 읽은 방도 열고, 열면 읽음 처리됩니다.** `read`는 안 읽은 메시지가 있는 방도
   사람이 직접 열 때처럼 열기 때문에 상대에게 읽음 표시가 전달됩니다. 읽음 표시를
   남기지 않으려면 `--skip-unread`를 주세요. 채팅 목록에 안읽음 표시가 보이는 방은 열지
@@ -71,7 +71,7 @@ kktcli는 [channprj/kmsg](https://github.com/channprj/kmsg)(MIT 라이선스)를
 
 ## kmsg와 달라진 점
 
-| 영역 | kmsg 1.260921.0 | kktcli 0.2.1 |
+| 영역 | kmsg 1.260921.0 | kktcli 0.3.0 |
 |---|---|---|
 | 방 열기 | 행 선택 + Enter, 검색창 입력, 더블클릭(키·마우스 이벤트) | 채팅 목록 행의 메뉴 항목 **채팅방 열기**만 손쉬운 사용 동작으로 누름. 키 입력 없음, 카카오톡이 뒤에 있어도 동작 |
 | 안 읽은 방 | 그대로 열어 읽음 표시 전달 | 사람이 열 때처럼 열어 읽음 표시 전달, `--skip-unread`면 열지 않음(`UNREAD_REFUSED`), JSON에 열기 전후 안읽음 표시(`unread_before`·`unread_after`·`marked_read`) |
@@ -156,8 +156,7 @@ kmsg의 실패: 채널 방 2곳과 팀채팅 1곳에서 실패했고, 다른 팀
 - 동시 실행: `watch --all`이 도는 중에 `chats`와 `read --chat-id`를 돌려도 chat_id 176개가
   모두 남았고 읽기도 맞는 방으로 됐습니다.
 - 확인 못 함: `watch --all`의 새 메시지 알림은 시험하는 동안 새 메시지가 오지 않아 실제
-  메시지로는 확인하지 못했습니다. 실제 보내기(`send`, `send-image`)도 시험하지 않았습니다
-  (기본 꺼짐).
+  메시지로는 확인하지 못했습니다. 실제 보내기(`send`, `send-image`)도 시험하지 않았습니다.
 
 한계: Mac 1대·계정 1개·방 20개의 작은 표본입니다. 정확도의 기준(정답)은 손쉬운 사용
 API로 읽어 만든 것이라 kktcli와 데이터 출처가 같으므로, kktcli에 유리하게 나왔을 수
@@ -178,7 +177,7 @@ SHA-256을 확인한 뒤 `~/.local/bin/kktcli`에 넣습니다.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash   # 최신 릴리스
-curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash -s -- --version 0.2.1
+curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash -s -- --version 0.3.0
 ```
 
 소스에서 빌드하려면 저장소를 클론한 폴더에서 `./install.sh --from-source`를 실행하세요.
@@ -192,7 +191,7 @@ curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | 
 swift build -c release
 mkdir -p ~/.local/bin
 install -m 0755 .build/release/kktcli ~/.local/bin/kktcli
-kktcli --version   # 0.2.1 (based on kmsg 1.260921.0)
+kktcli --version   # 0.3.0 (based on kmsg 1.260921.0)
 kktcli status      # 손쉬운 사용 권한, 카카오톡 실행·로그인 상태 확인
 ```
 
@@ -210,6 +209,9 @@ kktcli read "방 이름" --limit 200 --scrollback      # 이전 메시지까지
 kktcli read "방 이름" --json --background-safe      # 이미 열린 창만 읽기
 kktcli search "회의실" --since 2026-11-01           # 보관한 메시지에서 찾기
 kktcli export --chat-id "<chat_id>" --out 방.md      # 읽기 쉬운 마크다운으로 내보내기
+kktcli send --chat-id "<chat_id>" "안녕하세요" --preview
+kktcli send-image --chat-id "<chat_id>" "/path/to/image.png" --preview
+kktcli send-file --chat-id "<chat_id>" "/path/to/archive.zip" --preview
 kktcli watch --all --json                          # 채팅 목록 위쪽 30개 지켜보기(클릭 없음)
 ```
 
@@ -236,8 +238,8 @@ kktcli watch --all --json                          # 채팅 목록 위쪽 30개 
 ## 코딩 에이전트 스킬
 
 [`skills/kktcli`](skills/kktcli/SKILL.md)는 코딩 에이전트가 kktcli를 안전하게 쓰는
-절차입니다(읽기 우선, 안 읽은 방을 열면 읽음 처리된다는 점 알리기, 정리하기, 보내기 설정은
-사용자가 요청할 때만 켜기, 보내기는 미리보기를 보여 주고 사용자가 "보내"라고 한 뒤 한 번만).
+절차입니다. 안 읽은 방을 열면 읽음 처리된다고 먼저 알리고, 사용자가 끈 전송 설정은 유지합니다.
+받는 방과 내용을 미리 보여 주고 사용자가 "보내"라고 한 뒤 한 번만 보냅니다.
 Claude Code에서는 이 폴더를 `~/.claude/skills/kktcli`에 복사하면 `/kktcli`로 쓸 수
 있습니다. 다른 에이전트는 해당 에이전트의 스킬 설치 방법을 따르세요.
 
@@ -247,8 +249,8 @@ Claude Code에서는 이 폴더를 `~/.claude/skills/kktcli`에 복사하면 `/k
 kktcli mcp-server
 ```
 
-stdio MCP 서버로 `kktcli_read` 도구를 제공하고, 보내기를 켰을 때만(`kktcli config set send on`)
-`kktcli_send`, `kktcli_send_image`도 제공합니다.
+stdio MCP 서버는 `kktcli_read`와 전송 도구 `kktcli_send`, `kktcli_send_image`,
+`kktcli_send_file`을 제공합니다. 전송 도구의 기본 동작은 미리보기입니다.
 `kktcli_read`는 `skip_unread`, `scrollback`, `scrollback_timeout` 옵션을 받고, 실패하면
 `UNREAD_REFUSED` 같은 kktcli 오류 코드를 그대로 돌려줍니다. 예전 옵션 `allow_unread`는
 받기만 하고 무시합니다. 설정 예시는

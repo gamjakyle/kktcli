@@ -33,7 +33,7 @@ CLI commands (Sources/kktcli/Commands)
 | `MainWindowAccess` | Finds the main window in the order of `MainWindowLookup`: kAXWindows (with a patient re-check), by element id on another desktop, 창 > 채팅 when the window server shows it is closed, 카카오톡 열기 only with `--allow-activate`; otherwise `MAIN_WINDOW_NOT_VISIBLE` with what each step saw. |
 | `KakaoWindowLookup`, `RemoteAXElement` | Read-only window lookup across desktops: kAXWindows plus elements by id through the private `_AXUIElementCreateWithRemoteToken` (dlsym; skipped when missing), the main window's id cached in `~/.kktcli/main-window-id.json`; windows a press opens on another desktop. |
 | `KakaoTalkInputGuard` | Checks, immediately before every posted key press or click, that KakaoTalk is frontmost (and owns the click point). |
-| `ChatWindowResolver`, `MessageContextResolver` | Older search/keyboard based paths kept for `read --legacy-open`, `chats` refreshes and the cache command; `send`, `send-image` and `watch` open rooms like `read`. (The kmsg-era `KakaoTalkTranscriptReader`, unused and defaulting a missing author to "(me)", was removed in 0.2.1.) |
+| `ChatWindowResolver`, `MessageContextResolver` | Older search/keyboard based paths kept for `read --legacy-open`, `chats` refreshes and the cache command; `send`, `send-image`, `send-file` and `watch` open rooms like `read`. (The kmsg-era `KakaoTalkTranscriptReader`, unused and defaulting a missing author to "(me)", was removed in 0.2.1.) |
 | `ChatIdentityRegistryStore` | Local synthetic `chat_id` values derived from normalized names, with last seen row and preview. |
 | `CredentialStore`, `KakaoTalkAuthenticator` | Encrypted local credentials, login and lock-screen handling. |
 | `KktcliCore` | `ChatRowAnalyzer` (titles, unread badges), `TranscriptParser` (dates, sides, authors, burst times), `ChatQueryMatcher`, `RoomTitle`, `ListRecovery`, `SafetyPolicies` (frontmost policy, menu-item allowlist, the send button), `ChatIdentityAssignment` (chat_ids), `MessageStore` and `ExportFormatter` (local store, search, export), `WatchDiff`, `SendModel` (send preview and checks), `ChatListCheck` (is this table the chat list), `HistoryStatus` (`meta.history`), `KktcliConfig` (the `send` setting), `MainWindowLookup` / `AXRemoteToken` / `RemoteElementScan` / `MainWindowLayout` (window lookup order, id tokens, tabs), `MCPMapping`, JSON output types. |
@@ -94,14 +94,17 @@ activity guard, and waits up to 2 s for a verified list; it never presses 친구
 list recovery never presses anything on an unverified table. `watch --all` never presses at
 all and reports `not_chat_tab`.
 
-### Sending is off until the user turns it on
+### Sending defaults to on
 
-`send` and `send-image` refuse (`SEND_DISABLED`) unless `kktcli config set send on`, and the
-MCP server lists its send tools only then. There is no confirmation dialog: the preview and
+`send`, `send-image` and `send-file` share the same setting. An explicit opt-out or a
+damaged settings file blocks sending (`SEND_DISABLED`) and hides the MCP send tools.
+The MCP tools default to preview. There is no confirmation dialog: the preview and
 the user's explicit 보내 are the check. A real send keeps the narrow path: a chat_id or a
 unique name, a re-check right before the press that the same window still shows the same
 room and the input holds exactly the text, the room's own 전송 button, and a verified new
-bubble.
+bubble. Attachment pastes and the optional Enter fallback also verify the focused window
+and input. Verification compares absolute transcript row positions and the previous last
+message. A file must have its exact name in the new outgoing attachment.
 
 ### Never take the user's keyboard or desktop
 

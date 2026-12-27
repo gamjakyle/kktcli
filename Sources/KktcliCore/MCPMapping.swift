@@ -239,13 +239,13 @@ public enum MCPErrorMapping {
     }
 }
 
-/// How the MCP tools `kktcli_send` / `kktcli_send_image` turn their arguments into a
-/// `kktcli send` / `send-image` invocation. `mode` "preview" (the default) never sends; "send"
+/// Maps MCP arguments to a text, image or file send invocation. `mode` "preview" (the default) never sends; "send"
 /// sends (the tools exist only while sending is on).
 public struct MCPSendRequest: Equatable, Sendable {
     public enum Kind: String, Sendable {
-        case text
-        case image
+        case text = "send"
+        case image = "send-image"
+        case file = "send-file"
     }
 
     public enum Mode: String, Sendable {
@@ -259,7 +259,7 @@ public struct MCPSendRequest: Equatable, Sendable {
     public var kind: Kind
     public var chat: String?
     public var chatID: String?
-    /// The message (text) or the image path (image).
+    /// Message text or the local attachment path.
     public var payload: String
     public var mode: Mode
     public var keepWindow: Bool
@@ -304,7 +304,7 @@ public struct MCPSendRequest: Equatable, Sendable {
     }
 
     public var arguments: [String] {
-        var arguments = [kind == .text ? "send" : "send-image"]
+        var arguments = [kind.rawValue]
         if let chatID, !chatID.isEmpty {
             arguments += ["--chat-id", chatID, payload]
         } else {

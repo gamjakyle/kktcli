@@ -40,8 +40,9 @@ struct Kktcli: ParsableCommand {
               \(commandName) status
               \(commandName) auth login
               \(commandName) chats --json
-              \(commandName) send "채팅방" "메시지"
-              \(commandName) send-image "채팅방" "/path/to/image.png"
+              \(commandName) send "채팅방" "메시지" --preview
+              \(commandName) send-image "채팅방" "/path/to/image.png" --preview
+              \(commandName) send-file "채팅방" "/path/to/archive.zip" --preview
               \(commandName) watch "채팅방"
               \(commandName) watch "채팅방" --json
               \(commandName) mcp-server
@@ -57,6 +58,7 @@ struct Kktcli: ParsableCommand {
             ChatsCommand.self,
             SendCommand.self,
             SendImageCommand.self,
+            SendFileCommand.self,
             ReadCommand.self,
             WatchCommand.self,
             CacheCommand.self,

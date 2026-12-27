@@ -5,12 +5,12 @@ import KktcliCore
 struct SendCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "send",
-        abstract: "Send one message to one chat (off unless enabled; preview first)",
+        abstract: "Send one message to one chat (on by default, preview first)",
         discussion: """
             kktcli send --chat-id <chat-id> <message> [--preview]
             kktcli send <chat> <message> [--preview]
 
-            Sending is off by default: 'kktcli config set send on' enables it. While it is off,
+            Sending is on by default. 'kktcli config set send off' disables it. While it is off,
             everything but --preview fails with SEND_DISABLED (exit status 9).
 
             --preview (alias --dry-run) sends nothing, also while sending is off. It opens the room
@@ -66,7 +66,8 @@ struct SendCommand: ParsableCommand {
     }
 
     func validate() throws {
-        if let chatID, !chatID.isEmpty {
+        if let chatID {
+            guard !chatID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ValidationError("The chat ID is required.") }
             guard let firstValue, !firstValue.isEmpty else { throw ValidationError("The message is required.") }
             guard secondValue == nil else { throw ValidationError("A chat name cannot be given together with --chat-id.") }
         } else {
@@ -75,7 +76,7 @@ struct SendCommand: ParsableCommand {
         }
         guard !SendText.exact(message).isEmpty else { throw ValidationError("The message is empty.") }
         for (name, value) in [("--idle-seconds", idleSeconds), ("--wait-for-idle", waitForIdle)]
-            where value < 0 || value > UserActivityPolicy.maximumSeconds
+            where !(0...UserActivityPolicy.maximumSeconds).contains(value)
         {
             throw ValidationError("\(name) must be between 0 and \(Int(UserActivityPolicy.maximumSeconds)).")
         }
@@ -133,7 +134,7 @@ struct SendCommand: ParsableCommand {
             }
 
             try room.requireOnThisDesktop(window)
-            let now = room.tail(of: window.window, limit: 3, justOpened: false)
+            let now = try room.requireSendBaseline(window)
             let sent = try MessageSender(session: room, allowActivate: allowActivate).send(text, in: window, tailBefore: now)
             report.ok = true
             report.sent = true
@@ -159,7 +160,7 @@ struct SendCommand: ParsableCommand {
     }
 }
 
-/// Shared output of `send` and `send-image`.
+/// Shared output of the text, image and file commands.
 enum SendOutput {
     static func failureReport(_ failure: ReadFailure, mode: String) -> SendReport {
         var report = SendReport(mode: mode)

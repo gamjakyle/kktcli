@@ -54,6 +54,8 @@ public struct TranscriptItem: Equatable, Sendable {
     public var links: [String]
     public var imageCount: Int
     public var linkCount: Int
+    /// Static labels inside file cards. Used to verify the exact filename, even for nested cards.
+    var attachmentLabels: [String] = []
     public var attachmentCount: Int
     public var contentKinds: [String]
     /// Index of the source row inside the parsed slice.
@@ -305,7 +307,7 @@ public enum TranscriptParser {
         let attachmentCount = rowTexts.filter(AttachmentHeuristics.isAttachmentMetadata).count
             + buttonTitles.filter(AttachmentHeuristics.isAttachmentAction).count
 
-        return TranscriptItem(
+        var item = TranscriptItem(
             kind: .message,
             side: side,
             hasSenderHeader: !profile.isEmpty,
@@ -324,6 +326,8 @@ public enum TranscriptParser {
             truncated: cutText != nil,
             cutText: cutText
         )
+        if attachmentCount > 0 { item.attachmentLabels = rowTexts }
+        return item
     }
 
     /// Side of a message row.

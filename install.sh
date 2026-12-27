@@ -2,7 +2,7 @@
 # Installs kktcli for the current macOS user.
 #
 #   curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash
-#   curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash -s -- --version 0.2.1
+#   curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash -s -- --version 0.3.0
 #   ./install.sh --from-source        # in a checkout: build it and install the result
 #
 # On Apple silicon it downloads kktcli-<version>-macos-arm64.tar.gz and its .sha256 from the
@@ -248,6 +248,10 @@ install_binary() {
 next_steps() {
   local found
   cat <<EOF
+
+Starting with 0.3.0, text and image sending is on by default.
+  Check with kktcli config get send. To disable it, run kktcli config set send off.
+  Use --preview first. Without it, send and send-image send immediately when enabled.
 
 Next, allow Accessibility access for $dest:
   1. Open System Settings > Privacy & Security > Accessibility

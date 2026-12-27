@@ -53,9 +53,11 @@ class MCPServerContractTests(unittest.TestCase):
         self.assertIn("deepRecoveryTimeout: Double = 15", mapping)
         self.assertIn("timeoutSec: request.timeout", source)
 
-    def test_send_tools_are_off_by_default_and_preview_first(self) -> None:
+    def test_send_tools_respect_opt_out_and_preview_first(self) -> None:
         source = MCP_SERVER_COMMAND.read_text(encoding="utf-8")
         mapping = MCP_MAPPING.read_text(encoding="utf-8")
+        self.assertIn('"kktcli_send_file"', source)
+        self.assertIn('kind: .file, payloadKey: "file_path"', source)
         self.assertNotIn('"confirm"', source)
         self.assertNotIn("CONFIRMATION_REQUIRED", source)
         self.assertIn('"enum": ["preview", "send"]', source)

@@ -17,6 +17,7 @@ final class RoomSession {
     struct Opened {
         let window: UIElement
         let openedByUs: Bool
+        let wasUntitled: Bool
         let title: String
     }
 
@@ -160,7 +161,7 @@ final class RoomSession {
         let title = OpenedWindowRule.isUntitled(room.window.title)
             ? RoomTitle.expectedWindowTitle(forRowTitle: located.row.title)
             : (room.window.title ?? located.row.title)
-        return Opened(window: room.window, openedByUs: room.isNewWindow, title: title)
+        return Opened(window: room.window, openedByUs: room.isNewWindow, wasUntitled: room.windowTitleEmpty, title: title)
     }
 
     /// The newest `limit` messages of an open chat window (no scrollback).
@@ -173,6 +174,44 @@ final class RoomSession {
             parts,
             options: TranscriptReadOptions(limit: limit, includeSystem: false, scrollback: false, scrollbackTimeout: 0)
         ).items
+    }
+
+    func emptyInput(in opened: Opened) throws -> AXUIElement {
+        guard stillShows(opened), let input = AXNodeReader.firstDescendant(of: opened.window.axElement, maxNodes: 600, where: {
+            $0.snapshot.role == AXRoleName.textArea && $0.snapshot.identifier == ChatListLocator.messageInputIdentifier
+        }), let draft = input.snapshot.value else {
+            throw MessageSender.failure("SEND_INPUT_UNAVAILABLE", "Cannot verify the room's message input. Nothing was sent.")
+        }
+        guard draft.isEmpty else {
+            throw MessageSender.failure("SEND_INPUT_NOT_EMPTY", "The room already has a draft. Nothing was sent or changed.")
+        }
+        return input.element
+    }
+
+    /// Global keyboard events require the exact input, even when another chat is frontmost.
+    func hasFocusedInput(_ input: AXUIElement, in opened: Opened) -> Bool {
+        guard stillShows(opened), let window = kakao.applicationElement.focusedWindow,
+              CFEqual(window.axElement, opened.window.axElement),
+              let focused = kakao.applicationElement.focusedUIElement else { return false }
+        return CFEqual(focused.axElement, input)
+    }
+
+    /// A missing transcript or a failed AX read is not evidence of an empty room.
+    func verificationTail(_ opened: Opened) -> SendVerification.Tail? {
+        guard stillShows(opened), let parts = StructuredTranscriptReader.parts(in: opened.window) else { return nil }
+        let result = StructuredTranscriptReader(runner: runner).read(
+            parts, options: TranscriptReadOptions(limit: 6, includeSystem: false, scrollback: false, scrollbackTimeout: 0)
+        )
+        guard !result.interrupted,
+              AXNodeReader.count(parts.table, kAXRowsAttribute) == result.totalRows else { return nil }
+        return .init(totalRows: result.totalRows, rowsRead: result.rowsRead, items: result.items)
+    }
+
+    func requireSendBaseline(_ opened: Opened) throws -> SendVerification.Tail {
+        guard let tail = verificationTail(opened) else {
+            throw MessageSender.failure("SEND_TARGET_UNCERTAIN", "Could not verify the room's transcript. Nothing was sent.")
+        }
+        return tail
     }
 
     /// Closes a window this command opened (its own close button; title not checked).
@@ -201,7 +240,9 @@ final class RoomSession {
     /// The window is still there (same element) and shows the same room.
     func stillShows(_ opened: Opened) -> Bool {
         guard kakao.windows.contains(where: { CFEqual($0.axElement, opened.window.axElement) }) else { return false }
-        let title = opened.window.title
-        return OpenedWindowRule.isUntitled(title) || ChatListLocator.trimmed(title) == ChatListLocator.trimmed(opened.title)
+        let snapshot = AXNodeReader.read(opened.window.axElement).snapshot
+        guard !snapshot.readFailed else { return false }
+        if OpenedWindowRule.isUntitled(snapshot.title) { return opened.wasUntitled }
+        return ChatListLocator.trimmed(snapshot.title) == ChatListLocator.trimmed(opened.title)
     }
 }

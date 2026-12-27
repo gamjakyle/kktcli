@@ -60,6 +60,7 @@ class AgentSkillContractTests(unittest.TestCase):
         skill = SKILL_PATH.read_text(encoding="utf-8")
 
         self.assertIn('kktcli send-image --chat-id "<chat_id>" "/absolute/path/to/image.png" --preview --json', skill)
+        self.assertIn('kktcli send-file --chat-id "<chat_id>" "/absolute/path/to/archive.zip" --preview --json', skill)
         self.assertIn("said 보내", skill)
         self.assertRegex(skill, r"(?i)at most 3 lines")
         self.assertRegex(skill, r"(?i)never add facts")
@@ -76,9 +77,9 @@ class AgentSkillContractTests(unittest.TestCase):
         self.assertIn("CHAT_ID_STALE", skill)
         self.assertIn("CHAT_AMBIGUOUS", skill)
 
-    def test_sending_is_off_and_the_agent_never_turns_it_on(self) -> None:
+    def test_sending_defaults_on_and_the_agent_respects_opt_out(self) -> None:
         skill = SKILL_PATH.read_text(encoding="utf-8")
-        self.assertIn("Sending is off by default", skill)
+        self.assertIn("Sending is on by default", skill)
         self.assertIn("Never run\n  `kktcli config set send on` on your own", skill)
         self.assertIn("SEND_DISABLED", skill)
         self.assertIn("there is no further confirmation", skill)

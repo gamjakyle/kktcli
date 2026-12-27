@@ -81,12 +81,14 @@ class ProjectDocumentationTests(unittest.TestCase):
             self.assertIn(text, usage)
         self.assertNotIn("unread_badge", usage)
 
-    def test_docs_say_sending_is_off_and_there_is_no_dialog(self) -> None:
-        for path, needle in ((README_KO, "보내기는 기본으로 꺼져 있습니다"), (README_EN, "Sending is off by default"), (USAGE, "Sending is off by default")):
+    def test_docs_describe_default_on_and_opt_out(self) -> None:
+        for path, needle in ((README_KO, "보내기는 기본으로 켜져 있습니다"), (README_EN, "Sending is on by default"), (USAGE, "Sending is on by default")):
             with self.subTest(path=path.name):
                 text = path.read_text(encoding="utf-8")
                 self.assertIn(needle, text)
                 self.assertIn("kktcli config set send on", text)
+                self.assertIn("kktcli config set send off", text)
+                self.assertIn("send-file", text)
                 self.assertIn("SEND_DISABLED", text)
                 for gone in ("SEND_CANCELLED", "확인 창", "confirmation dialog", "CONFIRMATION_REQUIRED"):
                     self.assertNotIn(gone, text)

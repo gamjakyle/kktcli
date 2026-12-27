@@ -35,14 +35,12 @@ Please read this first.
 - **Read-first design.** `chats` and `read` post no synthetic keystrokes or clicks; they
   read the screen through Accessibility and press only specific buttons and menu
   items. They work while KakaoTalk stays in the background.
-- **Never mass-send.** `send` and `send-image` remain for single messages the user
-  explicitly asked for. Repeated sending to many rooms or people looks like spam and
-  can get the account restricted.
-- **Sending is off by default.** Until `kktcli config set send on`, `send` and
-  `send-image` send nothing and stop with `SEND_DISABLED` (exit status 9), and the MCP server
-  does not offer its send tools. `send --preview` works even while sending is off: it shows
-  the target room (name, kind, members, chat_id), its last messages, a same-name warning and
-  the exact text, and sends nothing. Once enabled, still preview first.
+- **Never mass-send.** Repeated sending to many rooms or people can get an account restricted.
+- **Sending is on by default.** Starting with 0.3.0, `send`, `send-image` and `send-file` send
+  immediately unless you pass `--preview`. Preview the recipient, contents and file name first.
+  Preview opens the room and may mark messages read. Run `kktcli config set send off` to block
+  sends (`SEND_DISABLED`, exit 9) and hide the MCP send tools. Updates preserve this setting.
+  Run `kktcli config set send on` to re-enable sending.
 - **Unread rooms are opened, and opening marks them read.** `read` opens a room with
   unread messages just as a person opening it by hand would, so the other participants
   get read receipts. To avoid that, pass `--skip-unread`: a room whose chat-list row
@@ -76,7 +74,7 @@ Please read this first.
 
 ## What changed from kmsg
 
-| Area | kmsg 1.260921.0 | kktcli 0.2.1 |
+| Area | kmsg 1.260921.0 | kktcli 0.3.0 |
 |---|---|---|
 | Opening a room | Row select + Enter, typing into search, double-click (key and mouse events) | Presses only the row's context-menu item **채팅방 열기** through Accessibility; no keystrokes, works with KakaoTalk in the background |
 | Unread rooms | Opened, which sends read receipts | Opened like by hand, which sends read receipts; `--skip-unread` leaves them unopened (`UNREAD_REFUSED`); JSON reports the badge before and after (`unread_before`, `unread_after`, `marked_read`) |
@@ -163,7 +161,7 @@ Additional measurements (2026-11-25, same Mac and account):
 - Concurrency: running `chats` and `read --chat-id` while `watch --all` was polling kept all
   176 chat_ids, and the reads reached the right rooms.
 - Not verified: `watch --all` new-message events (no message arrived during the test) and
-  real sends (`send`, `send-image`; off by default).
+  real sends (`send`, `send-image`).
 
 Caveats: one Mac, one account, n=20 rooms. The reference read used for accuracy was
 produced by an Accessibility reader, the same data source as kktcli, which may favor
@@ -184,7 +182,7 @@ its SHA-256 and installs it as `~/.local/bin/kktcli`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash   # the latest release
-curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash -s -- --version 0.2.1
+curl -fsSL https://raw.githubusercontent.com/gamjakyle/kktcli/main/install.sh | bash -s -- --version 0.3.0
 ```
 
 To build from source instead, run `./install.sh --from-source` in a clone of this
@@ -199,7 +197,7 @@ may need to be added again.
 swift build -c release
 mkdir -p ~/.local/bin
 install -m 0755 .build/release/kktcli ~/.local/bin/kktcli
-kktcli --version   # 0.2.1 (based on kmsg 1.260921.0)
+kktcli --version   # 0.3.0 (based on kmsg 1.260921.0)
 kktcli status      # Accessibility permission, KakaoTalk running and logged in
 ```
 
@@ -217,6 +215,9 @@ kktcli read "Room name" --limit 200 --scrollback   # include older messages
 kktcli read "Room name" --json --background-safe   # only read an already open window
 kktcli search "meeting" --since 2026-11-01          # search the messages kept so far
 kktcli export --chat-id "<chat_id>" --out room.md   # readable Markdown export
+kktcli send --chat-id "<chat_id>" "Hello" --preview
+kktcli send-image --chat-id "<chat_id>" "/path/to/image.png" --preview
+kktcli send-file --chat-id "<chat_id>" "/path/to/archive.zip" --preview
 kktcli watch --all --json                           # watch the top 30 rows (no clicks)
 ```
 
@@ -257,8 +258,8 @@ instructions.
 kktcli mcp-server
 ```
 
-A stdio MCP server with the tool `kktcli_read`, plus `kktcli_send` and `kktcli_send_image`
-only while sending is on (`kktcli config set send on`).
+A stdio MCP server with the tool `kktcli_read`, plus `kktcli_send`, `kktcli_send_image`
+and `kktcli_send_file` while sending is on. The send tools default to preview.
 `kktcli_read` accepts `skip_unread`, `scrollback` and `scrollback_timeout`, and on
 failure returns kktcli's own error code such as `UNREAD_REFUSED`. The old `allow_unread`
 option is still accepted and ignored. See
