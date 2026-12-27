@@ -48,6 +48,22 @@ struct SendModelTests {
         #expect(MenuItemSafety.isBlocked(title: "전송", description: nil, identifier: nil))
     }
 
+    @Test("File sheets must show one matching row and a single-send button")
+    func attachmentSheet() {
+        let row = AXNodeSnapshot(role: "AXRow", depth: 3)
+        let name = AXNodeSnapshot(role: "AXStaticText", value: "test.zip", depth: 5)
+        let nodes = [AXNodeSnapshot(role: "AXSheet"), row, name,
+                     AXNodeSnapshot(role: "AXStaticText", value: "파일 전송", depth: 1)]
+        #expect(SendButtonSafety.isSingleFileSheet(nodes, name: "test.zip"))
+        #expect(!SendButtonSafety.isSingleFileSheet(nodes, name: "other.zip"))
+        #expect(!SendButtonSafety.isSingleFileSheet(nodes + [row, name], name: "test.zip"))
+        #expect(!SendButtonSafety.isSingleFileSheet(nodes + [.init(role: "", readFailed: true)], name: "test.zip"))
+        #expect(SendButtonSafety.isAttachmentButton(.init(role: "AXButton", title: "1개 전송")))
+        #expect(!SendButtonSafety.isAttachmentButton(.init(role: "AXButton", title: "2개 전송")))
+        #expect(!SendButtonSafety.isAttachmentButton(.init(role: "AXButton", desc: "전송 메뉴")))
+        #expect(!SendButtonSafety.isSendButton(role: "AXButton", title: "1개 전송", description: nil))
+    }
+
     @Test("Sending defaults to on. Explicit off and invalid settings block it.")
     func config() throws {
         #expect(KktcliConfig.defaults.send)

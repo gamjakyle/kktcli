@@ -69,7 +69,7 @@ class SendCommandContractTests(unittest.TestCase):
         self.assertIn('commandName: "send-file"', image)
         self.assertIn("object = url as NSURL", image)
         self.assertIn("SendVerification.fileSent(name: url.lastPathComponent", image)
-        self.assertLess(image.index(".contains(url.lastPathComponent)"), image.index("AXNodeReader.perform(button, kAXPressAction)"))
+        self.assertLess(image.index("SendButtonSafety.isSingleFileSheet("), image.index("AXNodeReader.perform(button, kAXPressAction)"))
         self.assertIn("CFEqual(current[0], sheet)", image)
         self.assertIn("CFEqual(focused.axElement, input)", session)
         self.assertIn("guard value == text else { return false }", sender)

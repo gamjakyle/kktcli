@@ -233,21 +233,17 @@ struct AttachmentPaster {
         }
 
         if let sheet = waitForSheet(in: opened.window) {
-            if image == nil {
-                let names = AXNodeReader.flatten(sheet, maxDepth: 10, budget: 200)
-                guard names.contains(where: { [$0.title, $0.value, $0.desc].contains(url.lastPathComponent) }) else {
-                    throw MessageSender.failure("SEND_TARGET_UNCERTAIN", "The sheet did not show the expected file name. No button was pressed.")
-                }
-            }
             guard let button = AXNodeReader.firstDescendant(of: sheet, maxNodes: 200, where: {
-                SendButtonSafety.isSendButton(role: $0.snapshot.role, title: $0.snapshot.title, description: $0.snapshot.desc)
+                SendButtonSafety.isAttachmentButton($0.snapshot)
             })?.element else {
                 throw MessageSender.failure("SEND_BUTTON_UNAVAILABLE", "The attachment sheet has no 전송 button. Check the room before retrying.")
             }
-            let node = AXNodeReader.read(button).snapshot
             guard session.stillShows(opened), let current = sheets(in: opened.window), current.count == 1,
                   CFEqual(current[0], sheet), pasteboard.changeCount == ownedChange,
-                  SendButtonSafety.isSendButton(role: node.role, title: node.title, description: node.desc),
+                  image != nil || SendButtonSafety.isSingleFileSheet(
+                      AXNodeReader.flatten(sheet, maxDepth: 10, budget: 200), name: url.lastPathComponent
+                  ),
+                  SendButtonSafety.isAttachmentButton(AXNodeReader.read(button).snapshot),
                   AXNodeReader.boolAttribute(button, kAXEnabledAttribute) == true, ConfigStore.load().send else {
                 throw MessageSender.failure("SEND_UNVERIFIED", "The room, clipboard or attachment sheet changed. Check the room before retrying.", details: ["probably_sent": "unknown"])
             }

@@ -70,6 +70,23 @@ public enum FrontmostPolicy {
 public enum SendButtonSafety {
     public static let title = "전송"
 
+    /// The count label is valid only inside an attachment sheet, never in a text chat.
+    public static func isAttachmentButton(_ node: AXNodeSnapshot) -> Bool {
+        guard node.role == AXRoleName.button else { return false }
+        return node.title == "1개 전송" || isSendButton(role: node.role, title: node.title, description: node.desc)
+    }
+
+    /// KakaoTalk 26.11 puts each file in an AXRow below the 파일 전송 heading.
+    public static func isSingleFileSheet(_ nodes: [AXNodeSnapshot], name: String) -> Bool {
+        guard !name.isEmpty, !nodes.contains(where: { $0.readFailed }),
+              nodes.first?.role == "AXSheet",
+              nodes.contains(where: { $0.role == AXRoleName.staticText && $0.text == "파일 전송" }),
+              nodes.filter({ $0.role == AXRoleName.row }).count == 1,
+              let row = nodes.firstIndex(where: { $0.role == AXRoleName.row }) else { return false }
+        return nodes.dropFirst(row + 1).prefix(while: { $0.depth > nodes[row].depth })
+            .contains(where: { $0.role == AXRoleName.staticText && $0.text == name })
+    }
+
     public static func isSendButton(role: String, title: String?, description: String?) -> Bool {
         guard role == AXRoleName.button else { return false }
         let title = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
