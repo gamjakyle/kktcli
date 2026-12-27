@@ -129,6 +129,16 @@ struct SendModelTests {
         #expect(!SendVerification.fileSent(name: "other.zip", before: tail(before), after: tail(before + [file])))
         #expect(!SendVerification.fileSent(name: "test.zip", before: tail([file]), after: tail([file])))
         #expect(!SendVerification.fileSent(name: "test.zip", before: tail([]), after: tail([item("test.zip", side: .me)])))
+        // KakaoTalk leaves one empty row below the last message. The file replaces it.
+        let footer = TranscriptRow(nodes: [.init(role: "AXRow", childCount: 1), .init(role: "AXCell", depth: 1)])
+        let initial = SendVerification.Tail(totalRows: 20, rowsRead: 2, items: before, lastRow: footer)
+        file.rowIndex = 1
+        let sent = SendVerification.Tail(totalRows: 21, rowsRead: 3, items: before + [file], lastRow: footer)
+        #expect(SendVerification.fileSent(name: "test.zip", before: initial, after: sent))
+        #expect(!SendVerification.fileSent(name: "test.zip", before: sent, after: sent))
+        let unreadable = TranscriptRow(nodes: [.init(role: "AXRow"), .init(role: "AXCell", readFailed: true)])
+        let uncertain = SendVerification.Tail(totalRows: 20, rowsRead: 2, items: before, lastRow: unreadable)
+        #expect(!SendVerification.fileSent(name: "test.zip", before: uncertain, after: sent))
         // A long text shows only its beginning and "…".
         let long = String(repeating: "가", count: 700)
         #expect(SendVerification.bubbleSent(text: long, before: tail([]), after: tail([item(String(long.prefix(500)) + "…", side: .me)])))

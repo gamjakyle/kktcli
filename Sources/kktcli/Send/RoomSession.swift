@@ -204,7 +204,7 @@ final class RoomSession {
         )
         guard !result.interrupted,
               AXNodeReader.count(parts.table, kAXRowsAttribute) == result.totalRows else { return nil }
-        return .init(totalRows: result.totalRows, rowsRead: result.rowsRead, items: result.items)
+        return .init(totalRows: result.totalRows, rowsRead: result.rowsRead, items: result.items, lastRow: result.lastRow)
     }
 
     func requireSendBaseline(_ opened: Opened) throws -> SendVerification.Tail {

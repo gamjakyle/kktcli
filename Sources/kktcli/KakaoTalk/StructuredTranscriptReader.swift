@@ -51,6 +51,7 @@ struct StructuredTranscriptResult {
     let items: [TranscriptItem]
     let totalRows: Int
     let rowsRead: Int
+    let lastRow: TranscriptRow?
     let scrollback: ScrollbackReport?
     /// The first item's date came from a separator above the rows that were parsed.
     let usedEarlierDateSeparator: Bool
@@ -261,6 +262,7 @@ struct StructuredTranscriptReader {
             items: selected,
             totalRows: tail.totalRows,
             rowsRead: tail.rows.count,
+            lastRow: tail.rows.last,
             scrollback: report,
             usedEarlierDateSeparator: usedEarlierSeparator,
             interrupted: ReadInterruption.requested,

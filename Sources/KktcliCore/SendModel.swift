@@ -178,12 +178,18 @@ public enum SendVerification {
 
     /// rowIndex is relative to the parsed slice, which can start at a different row on each read.
     public struct Tail: Sendable {
-        let totalRows: Int
+        let end: Int
         let start: Int
         let items: [TranscriptItem]
 
-        public init(totalRows: Int, rowsRead: Int, items: [TranscriptItem]) {
-            self.totalRows = totalRows
+        public init(totalRows: Int, rowsRead: Int, items: [TranscriptItem], lastRow: TranscriptRow? = nil) {
+            // KakaoTalk 26.11 keeps an empty AXRow > AXCell below the last message.
+            // The next bubble takes that position. Keep the original slice offset.
+            let nodes = lastRow?.nodes ?? []
+            let blank = nodes.count == 2 && nodes[0].role == AXRoleName.row &&
+                nodes[1].role == AXRoleName.cell && nodes[1].childCount == 0 &&
+                !nodes.contains(where: { $0.readFailed })
+            end = totalRows - (blank ? 1 : 0)
             start = totalRows - rowsRead
             self.items = items.filter { $0.kind == .message }
         }
@@ -192,8 +198,8 @@ public enum SendVerification {
     /// Only a newly appended row counts. More history, a changed attribution or a larger
     /// sample can all increase the number of matching bubbles without a new send.
     private static func newOutgoing(before: Tail, after: Tail) -> TranscriptItem? {
-        guard after.totalRows > before.totalRows, let last = after.items.last,
-              last.side == .me, after.start + last.rowIndex >= before.totalRows else { return nil }
+        guard after.end > before.end, let last = after.items.last,
+              last.side == .me, after.start + last.rowIndex >= before.end else { return nil }
         if let previous = before.items.last {
             let position = before.start + previous.rowIndex
             guard let anchor = after.items.first(where: { after.start + $0.rowIndex == position }),
